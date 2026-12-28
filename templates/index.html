@@ -144,20 +144,43 @@
           </article>
         </div>
 
-        <section class="card ai-card" aria-labelledby="aiTourHeading">
+        <section id="aiCard" class="card ai-card" aria-labelledby="aiTourHeading">
           <div class="ai-copy">
-            <p class="eyebrow">Bonus feature · Coming next step</p>
+            <p class="eyebrow">Optional AI bonus</p>
             <h3 id="aiTourHeading">Generate Beginner Tour (AI)</h3>
             <p>
-              Soon this will send the top-level file list and short README excerpt to an AI helper
-              that suggests the three files you should read first.
+              Ask an AI helper for a quick overview, the top-level items a beginner should read
+              first, and one safe first step. It only uses the file list and short README excerpt
+              above.
             </p>
           </div>
           <div class="ai-action">
-            <button type="button" class="button button-ai" disabled aria-disabled="true">
+            <button id="aiTourButton" type="button" class="button button-ai" disabled aria-disabled="true">
               Generate Beginner Tour (AI)
             </button>
-            <p class="ai-note">Not wired up yet — available in the next step.</p>
+            <p id="aiNote" class="ai-note">Checking whether the AI tour is configured…</p>
+          </div>
+
+          <div id="aiLoading" class="ai-loading" role="status" aria-live="polite" hidden>
+            <span class="spinner spinner-small" aria-hidden="true"></span>
+            <span>Asking the AI for a beginner-friendly tour…</span>
+          </div>
+
+          <p id="aiError" class="ai-error" role="alert" hidden></p>
+
+          <div id="aiResult" class="ai-result" aria-live="polite" hidden>
+            <div class="ai-result-block">
+              <h4>What this repo does</h4>
+              <p id="aiOverview" class="ai-result-text"></p>
+            </div>
+            <div class="ai-result-block">
+              <h4>Read these first</h4>
+              <ol id="aiTourList" class="ai-tour-list"></ol>
+            </div>
+            <div class="ai-result-block ai-first-action">
+              <h4>Your first safe step</h4>
+              <p id="aiFirstAction" class="ai-result-text"></p>
+            </div>
           </div>
         </section>
 

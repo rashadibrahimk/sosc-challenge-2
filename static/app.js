@@ -36,6 +36,25 @@
     },
   };
 
+  const AI_ERROR_COPY = {
+    AI_NOT_CONFIGURED:
+      "The AI tour is not configured yet. Add AI_API_KEY to .env (see .env.example) and restart the app.",
+    AI_RATE_LIMITED:
+      "The AI service is rate-limiting requests. Please wait a moment and try again.",
+    AI_TIMEOUT: "The AI service took too long to respond. Please try again.",
+    AI_AUTH_ERROR:
+      "The AI service rejected the configured API key. Check AI_API_KEY in .env.",
+    AI_PAYMENT_REQUIRED:
+      "The AI provider needs credits or payment for this request. Check your AI provider account.",
+    AI_ACCESS_DENIED:
+      "The AI service denied the request. Check your AI_API_KEY and AI_MODEL settings.",
+    AI_NETWORK_ERROR:
+      "Could not reach the AI service. Check AI_API_BASE_URL and try again.",
+    AI_UPSTREAM_ERROR: "The AI service returned an error. Please try again later.",
+    AI_INVALID_RESPONSE:
+      "The AI service returned an incomplete or invalid tour. Please try again.",
+  };
+
   const elements = {
     form: document.getElementById("repoForm"),
     input: document.getElementById("repoUrl"),
@@ -61,9 +80,24 @@
     readmeToggle: document.getElementById("readmeToggle"),
     entriesGrid: document.getElementById("entriesGrid"),
     emptyEntries: document.getElementById("emptyEntries"),
+    aiTourButton: document.getElementById("aiTourButton"),
+    aiNote: document.getElementById("aiNote"),
+    aiLoading: document.getElementById("aiLoading"),
+    aiError: document.getElementById("aiError"),
+    aiResult: document.getElementById("aiResult"),
+    aiOverview: document.getElementById("aiOverview"),
+    aiTourList: document.getElementById("aiTourList"),
+    aiFirstAction: document.getElementById("aiFirstAction"),
   };
 
   let isLoading = false;
+  let currentRepo = null;
+  let currentEntries = [];
+  let currentReadmeExcerpt = "";
+  let aiEnabled = false;
+  let aiConfigState = "loading";
+  let isGeneratingTour = false;
+  let aiAbortController = null;
 
   function nonEmptyString(value) {
     return typeof value === "string" && value.trim() ? value.trim() : "";
@@ -178,6 +212,297 @@
       message: message,
       hint: copy.hint || "",
     };
+  }
+
+  function buildAiErrorInfo(status, payload) {
+    const backendError =
+      payload && typeof payload === "object" && payload.error && typeof payload.error === "object"
+        ? payload.error
+        : null;
+    const code = backendError && typeof backendError.code === "string" ? backendError.code : "";
+    const fallbackMessage =
+      AI_ERROR_COPY[code] ||
+      (status >= 500
+        ? "The AI tour couldn’t be generated right now. Please try again."
+        : "Something went wrong while generating the AI tour. Please try again.");
+    const message =
+      backendError && typeof backendError.message === "string" && backendError.message.trim()
+        ? backendError.message.trim()
+        : fallbackMessage;
+
+    return {
+      code: code,
+      message: message,
+    };
+  }
+
+  function clearAiOutput() {
+    elements.aiError.hidden = true;
+    elements.aiError.textContent = "";
+    elements.aiResult.hidden = true;
+    elements.aiOverview.textContent = "";
+    elements.aiFirstAction.textContent = "";
+    elements.aiTourList.replaceChildren();
+  }
+
+  function showAiError(message) {
+    elements.aiError.textContent = message;
+    elements.aiError.hidden = false;
+  }
+
+  function updateAiControls() {
+    const hasRepo = Boolean(currentRepo);
+    const hasEntries = currentEntries.length > 0;
+    const canGenerate =
+      aiConfigState === "ready" &&
+      aiEnabled &&
+      hasRepo &&
+      hasEntries &&
+      !isGeneratingTour;
+
+    elements.aiTourButton.disabled = !canGenerate;
+    elements.aiTourButton.setAttribute("aria-disabled", String(!canGenerate));
+    elements.aiTourButton.textContent = isGeneratingTour
+      ? "Generating…"
+      : "Generate Beginner Tour (AI)";
+    elements.aiLoading.hidden = !isGeneratingTour;
+
+    if (isGeneratingTour) {
+      elements.aiNote.textContent =
+        "This usually takes a few seconds, but can take up to about 30 seconds.";
+      return;
+    }
+    if (aiConfigState === "loading") {
+      elements.aiNote.textContent = "Checking whether the AI tour is configured…";
+      return;
+    }
+    if (aiConfigState === "error") {
+      elements.aiNote.textContent =
+        "Couldn’t check AI availability. Add AI_API_KEY to .env (see .env.example) to enable the tour.";
+      return;
+    }
+    if (!aiEnabled) {
+      elements.aiNote.textContent =
+        "AI tour is disabled because AI_API_KEY is not configured. Add it to .env (see .env.example) and restart the app.";
+      return;
+    }
+    if (!hasRepo) {
+      elements.aiNote.textContent = "Explore a repository first, then generate a beginner tour.";
+      return;
+    }
+    if (!hasEntries) {
+      elements.aiNote.textContent =
+        "This repository has no top-level items for the AI tour to choose from.";
+      return;
+    }
+    elements.aiNote.textContent =
+      "Optional: uses the top-level file list and short README excerpt.";
+  }
+
+  function cancelAiTourRequest() {
+    if (aiAbortController) {
+      const controller = aiAbortController;
+      aiAbortController = null;
+      controller.abort();
+    }
+    isGeneratingTour = false;
+  }
+
+  function resetAiStateForNewRepo() {
+    cancelAiTourRequest();
+    currentRepo = null;
+    currentEntries = [];
+    currentReadmeExcerpt = "";
+    clearAiOutput();
+    updateAiControls();
+  }
+
+  async function loadAiConfig() {
+    try {
+      const response = await fetch("/api/config", {
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) {
+        throw new Error("config request failed");
+      }
+      const payload = await response.json();
+      aiEnabled = Boolean(payload && payload.ai_enabled === true);
+      aiConfigState = "ready";
+    } catch (error) {
+      aiEnabled = false;
+      aiConfigState = "error";
+    }
+    updateAiControls();
+  }
+
+  function isValidAiTourPayload(payload) {
+    if (!payload || typeof payload !== "object") {
+      return false;
+    }
+    if (typeof payload.overview !== "string" || !payload.overview.trim()) {
+      return false;
+    }
+    if (typeof payload.first_action !== "string" || !payload.first_action.trim()) {
+      return false;
+    }
+    if (!Array.isArray(payload.tour) || payload.tour.length === 0 || payload.tour.length > 3) {
+      return false;
+    }
+    return payload.tour.every(function (item) {
+      return (
+        item &&
+        typeof item === "object" &&
+        typeof item.name === "string" &&
+        item.name.trim() !== "" &&
+        typeof item.reason === "string" &&
+        item.reason.trim() !== ""
+      );
+    });
+  }
+
+  function renderAiTour(tour) {
+    elements.aiOverview.textContent = tour.overview;
+    elements.aiFirstAction.textContent = tour.first_action;
+    elements.aiTourList.replaceChildren();
+
+    const typeByName = {};
+    currentEntries.forEach(function (entry) {
+      const key = entry.name.toLowerCase();
+      if (!Object.prototype.hasOwnProperty.call(typeByName, key)) {
+        typeByName[key] = entry.type;
+      }
+    });
+
+    tour.tour.forEach(function (item, index) {
+      const listItem = document.createElement("li");
+      listItem.className = "ai-tour-item";
+
+      const rank = document.createElement("span");
+      rank.className = "ai-tour-rank";
+      rank.setAttribute("aria-hidden", "true");
+      rank.textContent = String(index + 1);
+      listItem.appendChild(rank);
+
+      const body = document.createElement("div");
+      body.className = "ai-tour-body";
+
+      const header = document.createElement("div");
+      header.className = "ai-tour-header";
+
+      const name = document.createElement("span");
+      name.className = "ai-tour-name";
+      name.textContent = item.name;
+      header.appendChild(name);
+
+      const entryType = typeByName[String(item.name).toLowerCase()];
+      if (entryType) {
+        const typeBadge = document.createElement("span");
+        typeBadge.className = "badge kind-badge";
+        typeBadge.textContent = getKindLabel(entryType);
+        header.appendChild(typeBadge);
+      }
+
+      const reason = document.createElement("p");
+      reason.className = "ai-tour-reason";
+      reason.textContent = item.reason;
+
+      body.appendChild(header);
+      body.appendChild(reason);
+      listItem.appendChild(body);
+      elements.aiTourList.appendChild(listItem);
+    });
+
+    elements.aiError.hidden = true;
+    elements.aiError.textContent = "";
+    elements.aiResult.hidden = false;
+  }
+
+  async function generateAiTour() {
+    if (
+      isGeneratingTour ||
+      !currentRepo ||
+      currentEntries.length === 0 ||
+      aiConfigState !== "ready" ||
+      !aiEnabled
+    ) {
+      return;
+    }
+
+    clearAiOutput();
+    isGeneratingTour = true;
+    updateAiControls();
+
+    const controller = new AbortController();
+    aiAbortController = controller;
+
+    const owner = nonEmptyString(currentRepo.owner);
+    const name = nonEmptyString(currentRepo.name);
+    const fullName =
+      nonEmptyString(currentRepo.full_name) ||
+      (owner && name ? owner + "/" + name : "");
+
+    try {
+      const response = await fetch("/api/tour", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          full_name: fullName,
+          entries: currentEntries.map(function (entry) {
+            return { name: entry.name, type: entry.type };
+          }),
+          readme_excerpt: currentReadmeExcerpt,
+        }),
+        signal: controller.signal,
+      });
+
+      let payload = null;
+      try {
+        payload = await response.json();
+      } catch (error) {
+        payload = null;
+      }
+
+      if (aiAbortController !== controller) {
+        return;
+      }
+
+      if (!response.ok) {
+        const errorInfo = buildAiErrorInfo(response.status, payload);
+        if (errorInfo.code === "AI_NOT_CONFIGURED") {
+          aiEnabled = false;
+          aiConfigState = "ready";
+        }
+        showAiError(errorInfo.message);
+        return;
+      }
+
+      if (!isValidAiTourPayload(payload)) {
+        showAiError(
+          "The AI service returned an incomplete or invalid tour. Please try again."
+        );
+        return;
+      }
+
+      renderAiTour(payload);
+    } catch (error) {
+      if (error && error.name === "AbortError") {
+        return;
+      }
+      if (aiAbortController === controller) {
+        showAiError(
+          "Couldn’t reach the app to generate the AI tour. Make sure the Flask app is running and try again."
+        );
+      }
+    } finally {
+      if (aiAbortController === controller) {
+        aiAbortController = null;
+        isGeneratingTour = false;
+        updateAiControls();
+      }
+    }
   }
 
   function getKindLabel(type) {
@@ -451,15 +776,24 @@
         })
       : [];
 
+    currentRepo = repo;
+    currentEntries = entries;
+    currentReadmeExcerpt = nonEmptyString(payload.readme_excerpt);
+
     renderRepoSummary(repo, entries);
     renderReadme(payload);
     renderEntries(entries, repo);
+    clearAiOutput();
+    updateAiControls();
   }
 
   async function loadRepository(rawUrl) {
     if (isLoading) {
       return;
     }
+
+    hideError();
+    resetAiStateForNewRepo();
 
     const url = nonEmptyString(rawUrl);
     if (!url) {
@@ -473,7 +807,6 @@
       return;
     }
 
-    hideError();
     elements.resultsSection.hidden = true;
     elements.welcomePanel.hidden = true;
     setLoading(true);
@@ -552,4 +885,9 @@
       elements.welcomePanel.hidden = false;
     }
   });
+
+  elements.aiTourButton.addEventListener("click", generateAiTour);
+
+  updateAiControls();
+  loadAiConfig();
 })();
