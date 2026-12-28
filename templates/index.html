@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Explore a public GitHub repository and understand its top-level files and folders with plain-English explanations for beginners.">
+  <title>Repo File-Tree Tour Guide</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="hero">
+      <div class="brand-line">
+        <span class="brand-mark" aria-hidden="true">🧭</span>
+        <span class="brand-name">Repo File-Tree Tour Guide</span>
+      </div>
+      <h1>Land in a new repo without feeling lost.</h1>
+      <p class="hero-copy">
+        Paste a public GitHub repository URL and get plain-English explanations for its
+        top-level files and folders, plus a clear hint on where to start reading.
+      </p>
+    </header>
+
+    <main>
+      <section class="card search-card" aria-labelledby="searchHeading">
+        <h2 id="searchHeading" class="sr-only">Explore a GitHub repository</h2>
+        <form id="repoForm" class="repo-form" novalidate>
+          <label class="field-label" for="repoUrl">GitHub repository URL</label>
+          <div class="input-row">
+            <input
+              id="repoUrl"
+              class="repo-input"
+              name="url"
+              type="text"
+              inputmode="url"
+              autocomplete="url"
+              spellcheck="false"
+              placeholder="https://github.com/owner/repo"
+              aria-describedby="repoUrlHint"
+            >
+            <button id="exploreButton" class="button button-primary" type="submit">Explore Repo</button>
+          </div>
+          <p id="repoUrlHint" class="field-hint">
+            Works with public repositories. You can paste a URL copied from a branch or subfolder too.
+          </p>
+        </form>
+
+        <div class="samples" aria-label="Sample repositories">
+          <span class="samples-label">Try a sample repo:</span>
+          <div class="sample-buttons">
+            <button type="button" class="sample-button" data-repo-url="https://github.com/pallets/flask">pallets/flask</button>
+            <button type="button" class="sample-button" data-repo-url="https://github.com/expressjs/express">expressjs/express</button>
+            <button type="button" class="sample-button" data-repo-url="https://github.com/pypa/sampleproject">pypa/sampleproject</button>
+          </div>
+        </div>
+      </section>
+
+      <div id="loadingIndicator" class="card loading-card" role="status" aria-live="polite" hidden>
+        <span class="spinner" aria-hidden="true"></span>
+        <div class="loading-copy">
+          <strong>Fetching repository…</strong>
+          <span>Reading the top-level files and a short README excerpt from GitHub.</span>
+        </div>
+      </div>
+
+      <div id="errorBanner" class="error-banner" role="alert" tabindex="-1" hidden>
+        <span class="error-icon" aria-hidden="true">!</span>
+        <div class="error-copy">
+          <h2 id="errorTitle" class="error-title"></h2>
+          <p id="errorMessage" class="error-message"></p>
+          <p id="errorHint" class="error-hint" hidden></p>
+        </div>
+        <button id="dismissError" class="error-dismiss" type="button">Dismiss</button>
+      </div>
+
+      <section id="welcomePanel" class="card welcome-card" aria-labelledby="welcomeHeading">
+        <div class="welcome-heading">
+          <p class="eyebrow">New to a codebase?</p>
+          <h2 id="welcomeHeading">Three easy moves for your first visit</h2>
+        </div>
+        <ol class="welcome-steps">
+          <li>
+            <span class="step-number" aria-hidden="true">1</span>
+            <div>
+              <h3>Start with the README</h3>
+              <p>It usually explains what the project does and how to run it.</p>
+            </div>
+          </li>
+          <li>
+            <span class="step-number" aria-hidden="true">2</span>
+            <div>
+              <h3>Look for “Start here” badges</h3>
+              <p>Those files and folders are common entry points for newcomers.</p>
+            </div>
+          </li>
+          <li>
+            <span class="step-number" aria-hidden="true">3</span>
+            <div>
+              <h3>Expand any item</h3>
+              <p>Click a file or folder to see a plain-English explanation of its role.</p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <section id="resultsSection" class="results" aria-label="Repository results" hidden>
+        <div class="overview-grid">
+          <article class="card repo-card" aria-labelledby="repoLink">
+            <p class="eyebrow">Repository overview</p>
+            <h2 class="repo-name">
+              <a id="repoLink" class="repo-link" target="_blank" rel="noopener noreferrer"></a>
+            </h2>
+            <p id="repoDescription" class="repo-description"></p>
+            <dl class="repo-stats">
+              <div class="stat">
+                <dt>Default branch</dt>
+                <dd id="repoBranch" class="stat-value stat-code"></dd>
+              </div>
+              <div class="stat">
+                <dt>Stars</dt>
+                <dd id="repoStars" class="stat-value"></dd>
+              </div>
+              <div class="stat">
+                <dt>Top-level items</dt>
+                <dd id="repoItemCount" class="stat-value"></dd>
+              </div>
+            </dl>
+          </article>
+
+          <article class="card readme-card" aria-labelledby="readmeHeading">
+            <div class="card-heading-row">
+              <h3 id="readmeHeading">README preview</h3>
+              <span id="readmeFilename" class="chip" hidden></span>
+            </div>
+            <p id="readmeEmpty" class="readme-empty" hidden>
+              No README was found at the root of this repository. Try opening the top-level items on GitHub to see what the project does.
+            </p>
+            <div id="readmePreviewWrap" class="readme-preview" hidden>
+              <div id="readmeText" class="readme-text"></div>
+            </div>
+            <button id="readmeToggle" class="text-button" type="button" aria-expanded="false" hidden>
+              Show full preview
+            </button>
+          </article>
+        </div>
+
+        <section class="card ai-card" aria-labelledby="aiTourHeading">
+          <div class="ai-copy">
+            <p class="eyebrow">Bonus feature · Coming next step</p>
+            <h3 id="aiTourHeading">Generate Beginner Tour (AI)</h3>
+            <p>
+              Soon this will send the top-level file list and short README excerpt to an AI helper
+              that suggests the three files you should read first.
+            </p>
+          </div>
+          <div class="ai-action">
+            <button type="button" class="button button-ai" disabled aria-disabled="true">
+              Generate Beginner Tour (AI)
+            </button>
+            <p class="ai-note">Not wired up yet — available in the next step.</p>
+          </div>
+        </section>
+
+        <section class="entries-section" aria-labelledby="entriesHeading">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">What’s in this folder?</p>
+              <h3 id="entriesHeading">Top-level files &amp; folders</h3>
+            </div>
+            <p class="legend">
+              <span class="badge start-badge">Start here</span>
+              Highlighted items appear first and are great places to begin.
+            </p>
+          </div>
+
+          <div id="entriesGrid" class="entries-grid"></div>
+
+          <div id="emptyEntries" class="card empty-entries" hidden>
+            <strong>No top-level items found.</strong>
+            <p>This repository may be empty, or its default branch has no files yet. Try opening it on GitHub.</p>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>Built for open-source beginners. Explanations are general guidance — every repository is a little different.</p>
+    </footer>
+  </div>
+
+  <script src="{{ url_for('static', filename='fileDictionary.js') }}"></script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
