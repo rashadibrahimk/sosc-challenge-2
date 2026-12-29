@@ -1,5 +1,6 @@
 import base64
 import binascii
+import html
 import json
 import os
 import re
@@ -40,6 +41,15 @@ AI_SYSTEM_PROMPT = (
 
 OWNER_PATTERN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 REPO_PATTERN = re.compile(r"^[A-Za-z0-9._-]+$")
+
+HTML_COMMENT_PATTERN = re.compile(r"<!--.*?-->", re.DOTALL)
+HTML_BREAK_PATTERN = re.compile(r"<br\s*/?>", re.IGNORECASE)
+HTML_BLOCK_END_PATTERN = re.compile(
+    r"</(?:p|div|li|tr|h[1-6]|pre|blockquote|section|article)\s*>", re.IGNORECASE
+)
+HTML_TAG_PATTERN = re.compile(
+    r"</?[A-Za-z][A-Za-z0-9-]*(?:\s[^>]*)?/?>|<![^>]*>"
+)
 
 
 class GitHubAPIError(Exception):
@@ -188,6 +198,17 @@ def github_get(path, params=None, allow_not_found=False):
         ) from exc
 
 
+def strip_readme_html(text):
+    """Remove HTML tags/comments and decode entities for a clean plain-text preview."""
+    text = HTML_COMMENT_PATTERN.sub("", text)
+    text = HTML_BREAK_PATTERN.sub("\n", text)
+    text = HTML_BLOCK_END_PATTERN.sub("\n", text)
+    text = HTML_TAG_PATTERN.sub("", text)
+    text = html.unescape(text)
+    text = re.sub(r"[ \t]+\n", "\n", text)
+    return re.sub(r"\n{3,}", "\n\n", text)
+
+
 def decode_readme_excerpt(payload):
     """Return (truncated_text, filename) from a GitHub /readme response."""
     if not isinstance(payload, dict):
@@ -207,7 +228,7 @@ def decode_readme_excerpt(payload):
     else:
         text = content
 
-    text = text.strip()
+    text = strip_readme_html(text).strip()
     if not text:
         return None, filename
 

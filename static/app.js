@@ -1,6 +1,8 @@
 (function () {
   "use strict";
 
+  const AI_MAX_ENTRIES = 200;
+
   const ERROR_COPY = {
     INVALID_REPO_URL: {
       title: "That GitHub URL doesn’t look right",
@@ -295,6 +297,13 @@
         "This repository has no top-level items for the AI tour to choose from.";
       return;
     }
+    if (currentEntries.length > AI_MAX_ENTRIES) {
+      elements.aiNote.textContent =
+        "Optional: uses the first " +
+        AI_MAX_ENTRIES +
+        " top-level items and a short README excerpt.";
+      return;
+    }
     elements.aiNote.textContent =
       "Optional: uses the top-level file list and short README excerpt.";
   }
@@ -450,7 +459,7 @@
         },
         body: JSON.stringify({
           full_name: fullName,
-          entries: currentEntries.map(function (entry) {
+          entries: currentEntries.slice(0, AI_MAX_ENTRIES).map(function (entry) {
             return { name: entry.name, type: entry.type };
           }),
           readme_excerpt: currentReadmeExcerpt,
